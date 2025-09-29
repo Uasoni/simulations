@@ -1,0 +1,562 @@
+<!-- Physics light test -->
+<!DOCTYPE html>
+
+<html>
+
+    <head>
+        <title>Interferometry</title>
+    </head>
+
+    <body>
+
+        <canvas id="myCanvas" style = "border:2px solid"></canvas>
+
+        <form id="frm1">
+            Light: <input type="checkbox" name="Light" value="Light" checked>
+            Frequency: <input type="number" name="Freq" value="1" min="0.01" step = "0.01"><br>
+            Pause: <input type="checkbox" name="pause" value="pause">
+            
+            <!--Top Mirror Distance: <input type="number" name="Dist" value="5.27" min="2" max = "13" step="0.01"><br>-->
+        </form>
+        <p id = "topDist"></p>
+        <p id = "intensity"></p>
+        <script>
+
+            //canvas setup
+
+            var canvas = document.getElementById("myCanvas");
+            var c = canvas.getContext("2d");
+
+            canvas.width = window.innerWidth - 20;
+            canvas.height = window.innerHeight - 150;
+
+            var simMinWidth = 20.0
+            var cScale = Math.min(canvas.width,canvas.height) / simMinWidth;
+            var simWidth = canvas.width / cScale;
+            var simHeight = canvas.height / cScale;
+
+            function cX(pos) {
+                return pos * cScale;
+            }
+
+            function cY(pos){
+                return canvas.height - pos * cScale;
+            }
+
+            function invcX(pos){
+                return pos / cScale;
+            }
+
+            function invcY(pos){
+                return (canvas.height - pos)/cScale;
+            }
+
+
+            
+
+
+            //scene
+            var minFrameRate = 60.0;
+            var frameRate = 120.0;
+            var speedOfLightReal = 300000000.0; //frequency in real metres per real second
+            var speedOfLight = 4.5 //0.3 simunits every second
+
+            var timeStep = 1.0/frameRate;
+
+            var frequency = 1; //3 cycles per second -> wavelength is 1 simunit
+            var topDistance = 5.27; //distance in simunit to top mirror
+            //var distanceScale = (1/8)*simWidth/topDistance; //the sim distance to a point should be 
+            //var timeScale = 1500.0/speedOfLight;
+            var theta = 0.0;
+            var magnitude = 0.75;
+            var superPositionTolerance = 0.1;
+            var lastType0 = 0.0;
+            var type0Time = 0.0;
+            var lastType1 = 0.0;
+            var type1Time = 0.0;
+
+            var componentPhotonTransparency = 1;
+            var superPositionPoint = (1/4)*simHeight;
+            var decompositionPoint = (1/4)*simWidth;
+            var radiusIncrease = 0.03
+            var moving = false
+            var moveOffset = 0.0;
+            var mouseVerticalOffset = 0.2;
+            var mouseHorizontalOffset = -0.2;
+
+            myCanvas.addEventListener("mousedown",function(info1){
+                const x1 = invcX(info1.x) + mouseHorizontalOffset;
+                const y1 = invcY(info1.y) + mouseVerticalOffset;
+                if (topMirror.pos.x - (topMirror.sideLength.x)/2 <= x1 && x1 <= topMirror.pos.x + (topMirror.sideLength.x)/2 && topMirror.pos.y - (topMirror.sideLength.y)/2 <= y1 && y1 <= topMirror.pos.y + (topMirror.sideLength.y)/2){
+                    moving = true;
+                    moveOffset = topMirror.pos.y - ((3/8)*simHeight+0.5) - y1;
+                }
+                for(let i=0;i<interferenceBands.length;i++){
+                    var band = interferenceBands[i];
+                    if (band.pos.x - (band.sideLength.x)/2 <= x1 && x1 <= band.pos.x + (band.sideLength.x)/2 && band.pos.y - (band.sideLength.y)/2 <= y1 && y1 <= band.pos.y + (band.sideLength.y)/2){
+                        //band.transparency= 0.5;
+                        topDistance = (band.pos.y - 0.05) - ((3/8)*simHeight);
+                        topMirror.pos.y = (3/8)*simHeight + parseFloat(topDistance) + 0.5;
+                    }
+                }
+
+            });
+
+            myCanvas.addEventListener("mouseup",function(info1){
+                moving = false;
+            });
+
+
+
+            myCanvas.addEventListener("mousemove",function(info){
+                const x2 = invcX(info.x) + mouseHorizontalOffset;
+                const y2 = invcY(info.y) + mouseVerticalOffset;
+                if (topMirror.pos.x - (topMirror.sideLength.x)/2 <= x2 && x2 <= topMirror.pos.x + (topMirror.sideLength.x)/2 && topMirror.pos.y - (topMirror.sideLength.y)/2 <= y2 && y2 <= topMirror.pos.y + (topMirror.sideLength.y)/2){
+                    topMirror.transparency = 0.5;
+                } else {
+                    topMirror.transparency = 0.3;
+                }
+                for(let i=0;i<interferenceBands.length;i++){
+                    var band = interferenceBands[i];
+                    if (band.pos.x - (band.sideLength.x)/2 <= x2 && x2 <= band.pos.x + (band.sideLength.x)/2 && band.pos.y - (band.sideLength.y)/2 <= y2 && y2 <= band.pos.y + (band.sideLength.y)/2){
+                        band.transparency = 0.5;
+                    } else {
+                        band.transparency = 0.3;
+                    }
+                }
+
+                const y=invcY(info.y) + mouseVerticalOffset + moveOffset;
+                if (y >= 2 && moving && y <= simHeight - 9){
+                    topDistance = y;
+                    topMirror.pos.y = (3/8)*simHeight + parseFloat(topDistance) + 0.5;
+                } else if (moving){
+                    moving = false;
+                }
+            });
+
+            myCanvas.addEventListener("wheel",function(info){
+                if (info.deltaY > 0){
+                    topDistance -= 0.01;
+                    topDistance = Math.max(topDistance,2.0);
+                    topMirror.pos.y = (3/8)*simHeight + parseFloat(topDistance) + 0.5;
+                } else {
+                    topDistance += 0.01;
+                    topMirror.pos.y = (3/8)*simHeight + parseFloat(topDistance) + 0.5;
+                }
+                
+                
+            });
+            
+
+
+            var backMirror = {
+                pos : {x : ((4/8)*simWidth + topDistance + 0.5), y: (3/8)*simHeight},
+                sideLength : {x:1.0,y:3.0},
+                colour : "#00FFFF",
+                transparency : 0.3,
+            }
+
+            var partialMirror = {
+                pos : {x : (1/2)*simWidth, y : (3/8)*simHeight},
+                sideLength : {d1:3.0,d2:0.4},
+                colour : "#00FFFF",
+                transparency : 0.3,
+            }
+
+            var topMirror = {
+                pos : {x : ((1/2)*simWidth), y : (3/8)*simHeight + topDistance + 0.5},
+                sideLength : {x:3.0,y:1.0},
+                colour : "#00FFFF",
+                transparency : 0.3,
+            }
+
+
+
+            
+
+            const photons = [];
+            var activePhotons = 0;
+            var phaseColours = [["#FF00FF","#FF0000","#FF0000","#800000","#800080"],["#A000C7","#0000FF","#0000FF","#000080","#000080","#800080"]];
+            var lightOn = true;
+
+            const interferenceBands = [];
+            var maxBandsPerSide = 50;
+            var wavelength = speedOfLight / frequency;
+            var bandColours = ["#00FF00","#FFA500"];
+            
+            for(let i=-maxBandsPerSide; i<=maxBandsPerSide;i++){
+                var band = {
+                    type : (Math.abs(i))%2,
+                    class : i,
+                    pos : {x: topMirror.pos.x - topMirror.sideLength.x/2 - 1.0, y : (backMirror.pos.x - ((4/8)*simWidth+0.5)) + (3/8)*simHeight + 0.05 + i*(wavelength/4)},
+                    sideLength : {x:2.0,y:0.1},
+                    colour : bandColours[(Math.abs(i))%2],
+                    transparency : 0.3,
+                }
+                interferenceBands.push(band);
+                /*
+                */
+            }
+            
+
+
+            //drawing
+
+            function draw() {
+                c.clearRect(0,0,canvas.width,canvas.height);
+
+                //draw all interference bands
+                for(let i=0 ; i<interferenceBands.length; i++){
+                    var band = interferenceBands[i];
+                    if (band.pos.y - band.sideLength.y/2 >= 2.0 + (3/8)*simHeight){
+                        c.fillStyle = band.colour;
+                        c.globalAlpha = band.transparency;
+                        c.beginPath();
+                        c.moveTo(cX(band.pos.x - band.sideLength.x/2),cY(band.pos.y - band.sideLength.y/2));
+                        c.lineTo(cX(band.pos.x + band.sideLength.x/2),cY(band.pos.y - band.sideLength.y/2));
+                        c.lineTo(cX(band.pos.x + band.sideLength.x/2),cY(band.pos.y + band.sideLength.y/2));
+                        c.lineTo(cX(band.pos.x - band.sideLength.x/2),cY(band.pos.y + band.sideLength.y/2));
+                        c.fill();
+                        c.globalAlpha = 1;
+                    }
+                }
+
+                //draw all photons
+                for(let i=0; i < photons.length; i++){
+                    var photon = photons[i];
+                    if (!photon.active) break;
+                    c.fillStyle = phaseColours[photon.type][photon.phase];
+                    c.globalAlpha = photon.transparency;
+                    c.beginPath();
+                    if (1 <= photon.phase && photon.phase <= 3+photon.type){
+                        c.arc(cX(photon.pos.x), cY(photon.pos.y), cScale * (photon.radius + (photon.type^1)*radiusIncrease), 0.0, 2.0*Math.PI);
+                    } else {
+                        c.arc(cX(photon.pos.x), cY(photon.pos.y), cScale * (photon.radius), 0.0, 2.0*Math.PI);
+                    }
+                        /*
+                    if (photon.type==0 && photon.phase==0){
+                        c.arc(cX(photon.pos.x), cY(photon.pos.y + photon.magnitude*Math.sin(photon.theta)), cScale * photon.radius, 0.0, 2.0*Math.PI);
+                    } else if (photon.type==0 && photon.phase==1){
+                        c.arc(cX(photon.pos.x + photon.magnitude*Math.sin(photon.theta)), cY(photon.pos.y), cScale * photon.radius, 0.0, 2.0*Math.PI);
+                    } else if (photon.type==0 && photon.phase==2){
+                        c.arc(cX(photon.pos.x + photon.magnitude*Math.sin(photon.theta)), cY(photon.pos.y), cScale * photon.radius, 0.0, 2.0*Math.PI);
+                    }
+                    */
+                    
+                    c.closePath();
+                    c.fill();
+                }
+
+
+                //draw back mirror
+                c.fillStyle = backMirror.colour;
+                c.globalAlpha = backMirror.transparency;
+                c.beginPath();
+                c.moveTo(cX(backMirror.pos.x - backMirror.sideLength.x/2),cY(backMirror.pos.y - backMirror.sideLength.y/2));
+                c.lineTo(cX(backMirror.pos.x + backMirror.sideLength.x/2),cY(backMirror.pos.y - backMirror.sideLength.y/2));
+                c.lineTo(cX(backMirror.pos.x + backMirror.sideLength.x/2),cY(backMirror.pos.y + backMirror.sideLength.y/2));
+                c.lineTo(cX(backMirror.pos.x - backMirror.sideLength.x/2),cY(backMirror.pos.y + backMirror.sideLength.y/2));
+                c.fill();
+                c.globalAlpha = 1;
+
+                //draw top mirror
+                c.fillStyle = topMirror.colour;
+                c.globalAlpha = topMirror.transparency;
+                c.beginPath();
+                c.moveTo(cX(topMirror.pos.x - topMirror.sideLength.x/2),cY(topMirror.pos.y - topMirror.sideLength.y/2));
+                c.lineTo(cX(topMirror.pos.x + topMirror.sideLength.x/2),cY(topMirror.pos.y - topMirror.sideLength.y/2));
+                c.lineTo(cX(topMirror.pos.x + topMirror.sideLength.x/2),cY(topMirror.pos.y + topMirror.sideLength.y/2));
+                c.lineTo(cX(topMirror.pos.x - topMirror.sideLength.x/2),cY(topMirror.pos.y + topMirror.sideLength.y/2));
+                c.fill();
+                c.globalAlpha = 1;
+
+                //draw partial mirror
+                c.fillStyle = partialMirror.colour;
+                c.globalAlpha = partialMirror.transparency;
+                c.beginPath();
+                c.moveTo(cX(partialMirror.pos.x + (partialMirror.sideLength.d2/2)/Math.sqrt(2) - (partialMirror.sideLength.d1/2)/Math.sqrt(2)),cY(partialMirror.pos.y - (partialMirror.sideLength.d2/2)/Math.sqrt(2) - (partialMirror.sideLength.d1/2)/Math.sqrt(2)));
+                c.lineTo(cX(partialMirror.pos.x + (partialMirror.sideLength.d2/2)/Math.sqrt(2) + (partialMirror.sideLength.d1/2)/Math.sqrt(2)),cY(partialMirror.pos.y - (partialMirror.sideLength.d2/2)/Math.sqrt(2) + (partialMirror.sideLength.d1/2)/Math.sqrt(2)));
+                c.lineTo(cX(partialMirror.pos.x - (partialMirror.sideLength.d2/2)/Math.sqrt(2) + (partialMirror.sideLength.d1/2)/Math.sqrt(2)),cY(partialMirror.pos.y + (partialMirror.sideLength.d2/2)/Math.sqrt(2) + (partialMirror.sideLength.d1/2)/Math.sqrt(2)));
+                c.lineTo(cX(partialMirror.pos.x - (partialMirror.sideLength.d2/2)/Math.sqrt(2) - (partialMirror.sideLength.d1/2)/Math.sqrt(2)),cY(partialMirror.pos.y + (partialMirror.sideLength.d2/2)/Math.sqrt(2) - (partialMirror.sideLength.d1/2)/Math.sqrt(2)));
+                c.fill();
+                c.globalAlpha = 1;
+
+                
+                /*
+                */
+            }
+
+            //simulation
+            function simulate(){
+                var amplitudeTotal = 0;
+                var amplitudeCount = 0;
+                var x = document.getElementById("frm1");
+                lightOn = x.elements[0].checked;
+                if (0.01 <= x.elements[1].value) {
+                    frequency = x.elements[1].value;
+                    wavelength = speedOfLight/frequency;
+                    for(let i=0; i<interferenceBands.length;i++){
+                        var band = interferenceBands[i];
+                        band.pos.y = (backMirror.pos.x - ((4/8)*simWidth+0.5)) + (3/8)*simHeight + 0.05 + band.class*(wavelength/4);
+                        
+                    }
+                }
+                document.getElementById("topDist").innerHTML =  "Top Mirror Distance: "+topDistance.toFixed(2);
+                /*
+                
+                if (2 <= x.elements[1].value) {
+                    topDistance = x.elements[1].value;
+                    topMirror.pos.y = (3/8)*simHeight + parseFloat(topDistance) + 0.5;
+                }
+                */
+
+
+                
+
+                /*
+                frameRate = (Math.ceil(minFrameRate/(2*teeth*rps))) * (2*teeth*rps);
+                timeStep = 1.0/frameRate;
+                tooth.onDuration = frameRate/(2*teeth*rps);
+                tooth.lastFlip++;
+                tooth.lastFlip %= tooth.onDuration;
+                if (tooth.lastFlip==0){
+                    tooth.on = !tooth.on;
+                }
+                */
+                //update theta
+                theta += timeStep * (2*Math.PI*frequency);
+                theta -= 2*Math.PI*Math.floor(theta/(2*Math.PI));
+
+                //update type0Time and type1Time
+                type0Time -= timeStep;
+                type1Time -= timeStep;
+                if (type0Time <= 0.0) lastType0 = 0.0, type0Time = 0.0;
+                if (type1Time <= 0.0) lastType1 = 0.0, type1Time = 0.0;
+
+                //update all photon positions
+                for(let i=0;i<photons.length;i++){
+                    var photon = photons[i];
+                    if (photon.active){
+                        
+                        //photon.theta += (2*Math.PI*frequency)/(timeStep * timeScale) - 2*Math.PI*Math.floor(((2*Math.PI*frequency)/(timeStep * timeScale))/(2*Math.PI));
+                        //update velocity
+                        
+                        //move
+                        photon.pos.x += photon.vel.x * timeStep;
+                        photon.pos.y += photon.vel.y * timeStep;
+
+                        
+                        
+                        /*
+                        */
+
+                        //if phase 0 and passing decomp point then lower mag
+                        if (photon.phase == 0 && photon.pos.x > decompositionPoint){
+                            photon.pos.y = (photon.pos.y + partialMirror.pos.y)/2.0;
+                            photon.phase = 1;
+                        }
+
+
+                        //if type 0 and bouncing on partial mirror go up
+                        //equation of partial mirror is y = x - pos.x + pos.y
+                        //x = y + pos.x - pos.y
+                        //also need to halve the amplitude
+                        if (photon.type == 0 && photon.phase==1 && photon.pos.x > photon.pos.y + partialMirror.pos.x - partialMirror.pos.y){
+                            photon.pos.x = photon.pos.y + partialMirror.pos.x - partialMirror.pos.y;
+                            //photon.pos.x = (photon.pos.x + partialMirror.pos.x)/2.0;
+                            //photon.pos.y = (photon.pos.y + partialMirror.pos.y)/2.0;
+                            var temp = photon.vel.y;
+                            photon.vel.y = photon.vel.x;
+                            photon.vel.x = temp;
+                            photon.phase = 2;
+                        }
+
+                        //if type 0 and bouncing on top mirror go down
+                        if (photon.type==0 && photon.phase==2 && photon.pos.y > topMirror.pos.y - (1/2)*topMirror.sideLength.y){
+                            photon.pos.y = topMirror.pos.y - (1/2)*topMirror.sideLength.y;
+                            photon.vel.y *= -1;
+                            photon.phase = 3;
+                        }
+
+                        
+
+                        //if type 1 and hitting back mirror go back
+                        if (photon.type==1 && photon.phase==2 && photon.pos.x > backMirror.pos.x - (1/2)*backMirror.sideLength.x){
+                            photon.pos.x = backMirror.pos.x - (1/2)*backMirror.sideLength.x;
+                            photon.vel.x *= -1;
+                            photon.phase = 3;
+                        }
+
+                        //if type 1 and hitting partial mirror go through
+                        //also halve intensity
+                        if (photon.type == 1 && photon.phase==1 && photon.pos.x > photon.pos.y + partialMirror.pos.x - partialMirror.pos.y){
+                            photon.pos.x = photon.pos.y + partialMirror.pos.x - partialMirror.pos.y;
+                            //photon.pos.y = (photon.pos.y + partialMirror.pos.y)/2.0;
+                            //photon.pos.y = (photon.pos.y + partialMirror.pos.y)/2.0;
+                            //var temp = photon.vel.y;
+                            //photon.vel.y = photon.vel.x;
+                            //photon.vel.x = temp;
+                            photon.phase = 2;
+                        }
+
+                        //if type 1 and hitting partial mirror after go down
+                        if (photon.type == 1 && photon.phase==3 && photon.pos.x < photon.pos.y + partialMirror.pos.x - partialMirror.pos.y){
+                            photon.pos.x = photon.pos.y + partialMirror.pos.x - partialMirror.pos.y;
+                            //photon.pos.x = (photon.pos.x + partialMirror.pos.x)/2.0;
+                            //photon.pos.y = (photon.pos.y + partialMirror.pos.y)/2.0;
+                            var temp = photon.vel.y;
+                            photon.vel.y = photon.vel.x;
+                            photon.vel.x = temp;
+                            photon.phase = 4;
+                        }
+
+
+                        //if type 0 and reaching 1/4 stage, combine with earlier type 1 if close enough
+                        if (photon.type == 0 && photon.phase==3 && photon.pos.y < superPositionPoint){
+                            lastType0 = photon.pos.x;
+                            type0Time = superPositionTolerance;
+                            //if there combine
+                            if (lastType1){
+                                photon.pos.x = (partialMirror.pos.x + (photon.pos.x - partialMirror.pos.x) + (lastType1 - partialMirror.pos.x));
+                            }
+                            if (Math.sin(photon.theta)!=0 && 0 <= (Math.abs(photon.pos.x - partialMirror.pos.x))/(Math.abs(Math.sin(photon.angle))) && (Math.abs(photon.pos.x - partialMirror.pos.x))/(Math.abs(Math.sin(photon.angle))) <= 1){
+                                //amplitude = photon.theta;
+                                //amplitudeCount++;
+                                //amplitudeTotal += (Math.abs(photon.pos.x - partialMirror.pos.x))/(Math.abs(Math.sin(photon.angle)));
+                            }
+                            photon.phase = 4;
+                            photon.transparency = 1;
+                            
+                        }
+
+                        //if type 1 and reaching 1/4 stage, combine with earlier type 0 if close enough
+                        if (photon.type == 1 && photon.phase==4 && photon.pos.y < superPositionPoint){
+                            lastType1 = photon.pos.x;
+                            type1Time = superPositionTolerance;
+                            //if there combine
+                            if (lastType0){
+                                photon.pos.x = (partialMirror.pos.x + (photon.pos.x - partialMirror.pos.x) + (lastType0 - partialMirror.pos.x));
+                            }
+                            if (Math.sin(photon.theta)!=0 && 0 <= (Math.abs(photon.pos.x - partialMirror.pos.x))/(Math.abs(Math.sin(photon.angle))) && (Math.abs(photon.pos.x - partialMirror.pos.x))/(Math.abs(Math.sin(photon.angle))) <= 1){
+                                //amplitude = photon.theta;
+                                amplitudeCount++;
+                                amplitudeTotal += (Math.abs(photon.pos.x - partialMirror.pos.x))/(Math.abs(Math.sin(photon.angle)));
+                            }
+                            photon.phase = 5;
+                            photon.transparency = 1;
+                            
+                        }
+
+
+                        //if going off the screen go inactive
+                        if (photon.pos.y < 0){
+                            photon.active = false;
+                        }
+
+
+
+
+
+                        /*
+                        //if bouncing on the back mirror switch direction and change colour to more orange
+                        if (photon.pos.x > backMirror.pos.x - backMirror.sideLength.x/2){
+                            photon.pos.x = backMirror.pos.x - backMirror.sideLength.x/2;
+                            photon.vel.x = -photon.vel.x;
+                            photon.colour = phase2Colour;
+                        }
+
+                        //if bouncing out into roof go inactive
+                        if (photon.pos.y > simHeight){
+                            photon.active = false;
+                            activePhotons--;
+                        }
+
+                        //temporary: if bouncing on front go inactive
+                        if (photon.pos.x < 0.0){
+                            photon.active = false;
+                            activePhotons--;
+                        }
+                        */
+
+                    }
+                }
+                if (lightOn){
+                    //create new type 0 photon:
+                    var photon = {
+                        active : true,
+                        radius : 0.05,
+                        pos : {x : 0.2, y : (3/8)*simHeight + magnitude*Math.sin(theta)},
+                        vel : {x : speedOfLight, y : 0},
+                        type : 0,
+                        phase : 0,
+                        transparency : componentPhotonTransparency,
+                        angle : theta,
+                    };
+                    if (activePhotons < photons.length){
+                        photons[activePhotons] = photon;
+                    } else {
+                        photons.push(photon);
+                    }
+                    activePhotons++;
+
+                    //create new type 1 photon
+                    var photon = {
+                        active : true,
+                        radius : 0.05,
+                        pos : {x : 0.2, y : (3/8)*simHeight + magnitude*Math.sin(theta)},
+                        vel : {x : speedOfLight, y : 0},
+                        type : 1,
+                        phase : 0,
+                        transparency : componentPhotonTransparency,
+                        angle : theta,
+                    };
+                    if (activePhotons < photons.length){
+                        photons[activePhotons] = photon;
+                    } else {
+                        photons.push(photon);
+                    }
+                    activePhotons++;
+                }
+                
+                photons.sort(function(a,b){
+                    if (a.active && b.active){
+                        if (a.type < b.type) return -1;
+                        if (a.type > b.type) return 1;
+                        if (a.phase < b.phase) return -1;
+                        if (a.phase > b.phase) return 1;
+                        if (a.pos.y < b.pos.y) return -1;
+                        if (a.pos.y > b.pos.y) return 1;
+                        return 0;
+                    }
+                    if (a.active) return -1;
+                    if (b.active) return 1;
+                    return 0;
+                })
+                if (amplitudeCount==0){
+                    var amplitude = 0;
+                } else {
+                    var amplitude = amplitudeTotal/amplitudeCount;
+                }
+                //(amplitude*amplitude)/(magnitude*magnitude)
+                //document.getElementById("intensity").innerHTML =  "Output Intensity: " + ((amplitude*amplitude)/(magnitude*magnitude)).toFixed(2);
+
+                
+            }
+
+            //make browser to call us repeatedly
+            function update(){
+                if (!document.getElementById("frm1").elements[2].checked){
+                    simulate();
+                    draw();
+                    requestAnimationFrame(update);
+                } else {
+                    draw();
+                    requestAnimationFrame(update);
+                }
+            }
+
+            update();
+        </script>
+        
+    </body>
+</html>

@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <title>Schrödinger Simulation with Paintable Potential</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+
+<body>
+    <h1>Draw Your Potential & Run Simulation</h1>
+    
+    <div id="canvas-container">
+        <canvas id="pot-canvas" width="400" height="400"></canvas>
+        <p>Left-click & drag to paint a potential (V = 100); right-click to erase.</p>
+    </div>
+    
+    <form id="sim-form" method="post" action="/">
+        <div class="controls">
+            <label>L <input type="number" name="L" step="0.1" value="{{ params.L }}"></label>
+            <label>N <input type="number" name="N" value="{{ params.N }}"></label>
+            <label>T <input type="number" name="T" step="0.01" value="{{ params.T }}"></label>
+            <label>dt <input type="number" name="dt" step="0.001" value="{{ params.dt }}"></label>
+            <label>x₀ <input type="number" name="x0" step="0.01" value="{{ params.x0 }}"></label>
+            <label>y₀ <input type="number" name="y0" step="0.01" value="{{ params.y0 }}"></label>
+            <label>σ <input type="number" name="sigma" step="0.01" value="{{ params.sigma }}"></label>
+            <label>pₓ <input type="number" name="px" step="0.01" value="{{ params.px }}"></label>
+            <label>pᵧ <input type="number" name="py" step="0.01" value="{{ params.py }}"></label>
+        </div>
+        
+        <!-- Hidden field to carry the painted grid -->
+        <input type="hidden" name="V_grid" id="V_grid">
+        
+        <button type="submit">Run Simulation</button>
+    </form>
+    
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const canvas = document.getElementById('pot-canvas');
+            const ctx = canvas.getContext('2d');
+            const nInput = document.querySelector('input[name="N"]');
+            let gridSize = parseInt(nInput.value, 10);
+            let V = [];
+            let cellW, cellH;
+            let painting = false, erasing = false;
+            
+            // brushSize = 2 means a 5×5 square
+            const brushSize = 2;
+            const POT_VALUE = 100;
+            
+            // initialize V array and cell sizes
+            function initGrid() {
+                gridSize = parseInt(nInput.value, 10) || gridSize;
+                V = Array.from({ length: gridSize },
+                () => Array(gridSize).fill(0));
+                cellW = canvas.width / gridSize;
+                cellH = canvas.height / gridSize;
+                drawGrid();
+            }
+            
+            // draw cells + grid lines
+            function drawGrid() {
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                // paint potentials
+                for (let i = 0; i < gridSize; i++) {
+                    for (let j = 0; j < gridSize; j++) {
+                        if (V[i][j] === POT_VALUE) {
+                            ctx.fillStyle = 'rgba(200,0,0,0.5)';
+                            ctx.fillRect(j * cellW, i * cellH, cellW, cellH);
+                        }
+                    }
+                }
+                // draw faint grid lines
+                ctx.strokeStyle = '#ccc';
+                ctx.beginPath();
+                for (let k = 0; k <= gridSize; k++) {
+                    // horizontal
+                    ctx.moveTo(0, k * cellH);
+                    ctx.lineTo(canvas.width, k * cellH);
+                    // vertical
+                    ctx.moveTo(k * cellW, 0);
+                    ctx.lineTo(k * cellW, canvas.height);
+                }
+                ctx.stroke();
+            }
+            
+            // paint or erase a square of side (2*brushSize+1)
+            function paintCell(i, j, value) {
+                for (let di = -brushSize; di <= brushSize; di++) {
+                    for (let dj = -brushSize; dj <= brushSize; dj++) {
+                        const ii = i + di, jj = j + dj;
+                        if (ii >= 0 && ii < gridSize && jj >= 0 && jj < gridSize) {
+                            V[ii][jj] = value;
+                        }
+                    }
+                }
+            }
+            
+            // event handlers
+            canvas.addEventListener('mousedown', e => {
+                // left=0 paint, right=2 erase
+                if (e.button === 0) painting = true;
+                if (e.button === 2) erasing = true;
+                handlePointer(e);
+            });
+            canvas.addEventListener('mouseup', () => { painting = erasing = false; });
+            canvas.addEventListener('mouseleave', () => { painting = erasing = false; });
+            canvas.addEventListener('contextmenu', e => e.preventDefault());
+            canvas.addEventListener('mousemove', handlePointer);
+            
+            function handlePointer(e) {
+                if (!painting && !erasing) return;
+                const rect = canvas.getBoundingClientRect();
+                const x = e.clientX - rect.left, y = e.clientY - rect.top;
+                const i = Math.floor(y / cellH), j = Math.floor(x / cellW);
+                if (i < 0 || i >= gridSize || j < 0 || j >= gridSize) return;
+                if (painting) paintCell(i, j, POT_VALUE);
+                if (erasing) paintCell(i, j, 0);
+                drawGrid();
+            }
+            
+            // rebuild if N changes
+            nInput.addEventListener('change', initGrid);
+            
+            // on form submit, serialize V
+            document.getElementById('sim-form')
+            .addEventListener('submit', () => {
+                const active = [];
+                for (let i = 0; i < gridSize; i++) {
+                    for (let j = 0; j < gridSize; j++) {
+                        if (V[i][j] === POT_VALUE) {
+                            active.push([i, j]);
+                        }
+                    }
+                }
+                // Put compressed list into hidden input
+                document.getElementById('V_grid').value = JSON.stringify(active);
+            });
+            // first run
+            initGrid();
+        });
+    </script>
+</body>
+
+</html>
